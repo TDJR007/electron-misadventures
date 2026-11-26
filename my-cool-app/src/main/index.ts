@@ -8,15 +8,20 @@ import * as http from 'http'
 import * as os from 'os'
 import * as path from 'path'
 import * as dgram from 'dgram'
+import { isIP } from 'net'
+
 
 // ─── Constants ─────────────────────────────────────────────────────────────
+
 
 const HTTP_PORT = 3000
 const UDP_PORT = 41234
 const BROADCAST_ADDR = '255.255.255.255'
 const BROADCAST_INTERVAL = 1000
 
+
 // ─── Helpers ───────────────────────────────────────────────────────────────
+
 
 function getLocalIP(): string {
   const interfaces = os.networkInterfaces()
@@ -30,6 +35,7 @@ function getLocalIP(): string {
   return '127.0.0.1'
 }
 
+
 function isLocalIP(ip: string): boolean {
   const interfaces = os.networkInterfaces()
   return Object.values(interfaces).some((networkInterfaces) =>
@@ -37,11 +43,14 @@ function isLocalIP(ip: string): boolean {
   )
 }
 
+
 function getHostname(): string {
   return os.hostname()
 }
 
+
 // ─── State ─────────────────────────────────────────────────────────────────
+
 
 let activeServer: http.Server | null = null
 let broadcastSocket: dgram.Socket | null = null
@@ -50,6 +59,7 @@ let mainWindow: BrowserWindow | null = null
 const knownPeers: Record<string, string> = {}
 const knownPeersFull: Record<string, { hostname: string; ip: string; lastSeen: number }> = {}
 let pushPeersToRenderer = false
+
 
 const udpSocket = dgram.createSocket('udp4')
 udpSocket.bind(UDP_PORT, () => {
@@ -60,24 +70,31 @@ udpSocket.bind(UDP_PORT, () => {
     const ip = rinfo.address
     if (isLocalIP(ip)) return
 
+
     // Always learn hostnames
     knownPeers[ip] = hostname
+
 
     // Only push to renderer when receiver is active
     if (!pushPeersToRenderer) return
 
+
     knownPeersFull[ip] = { hostname, ip, lastSeen: Date.now() }
+
 
     const now = Date.now()
     for (const key of Object.keys(knownPeersFull)) {
       if (now - knownPeersFull[key].lastSeen > 3000) delete knownPeersFull[key]
     }
 
+
     mainWindow?.webContents.send('peers-updated', Object.values(knownPeersFull))
   })
 })
 
+
 // ─── Window ────────────────────────────────────────────────────────────────
+
 
 function createWindow(): void {
   mainWindow = new BrowserWindow({
@@ -92,14 +109,17 @@ function createWindow(): void {
     }
   })
 
+
   mainWindow.on('ready-to-show', () => {
     mainWindow!.show()
   })
+
 
   mainWindow.webContents.setWindowOpenHandler((details) => {
     shell.openExternal(details.url)
     return { action: 'deny' }
   })
+
 
   if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
     mainWindow.loadURL(process.env['ELECTRON_RENDERER_URL'])
@@ -108,7 +128,9 @@ function createWindow(): void {
   }
 }
 
+
 // ─── IPC Handlers ──────────────────────────────────────────────────────────
+
 
 // 1. Open file picker
 ipcMain.handle('open-file-dialog', async () => {
@@ -118,6 +140,7 @@ ipcMain.handle('open-file-dialog', async () => {
   return { filePath, fileName: path.basename(filePath) }
 })
 
+
 // 2. Start HTTP server + UDP broadcast
 ipcMain.handle('start-server', async (_event, filePath: string) => {
   // Kill existing
@@ -125,8 +148,10 @@ ipcMain.handle('start-server', async (_event, filePath: string) => {
   if (broadcastInterval) { clearInterval(broadcastInterval); broadcastInterval = null }
   if (broadcastSocket) { broadcastSocket.close(); broadcastSocket = null }
 
+
   // HTTP server
   const expressApp = express()
+
 
   expressApp.get('/file', (req, res) => {
     const fileName = path.basename(filePath)
@@ -139,13 +164,16 @@ ipcMain.handle('start-server', async (_event, filePath: string) => {
     mainWindow?.webContents.send('file-grabbed', { hostname })
   })
 
+
   expressApp.get('/ping', (_req, res) => {
     res.json({ fileName: path.basename(filePath) })
   })
 
+
   await new Promise<void>((resolve) => {
     activeServer = expressApp.listen(HTTP_PORT, () => resolve())
   })
+
 
   // UDP broadcast
   broadcastSocket = dgram.createSocket('udp4')
@@ -155,13 +183,16 @@ ipcMain.handle('start-server', async (_event, filePath: string) => {
     const hostname = getHostname()
     const message = Buffer.from(`ZAP:${hostname}:${ip}`)
 
+
     broadcastInterval = setInterval(() => {
       broadcastSocket!.send(message, 0, message.length, UDP_PORT, BROADCAST_ADDR)
     }, BROADCAST_INTERVAL)
   })
 
+
   return { ip: getLocalIP(), port: HTTP_PORT, hostname: getHostname() }
 })
+
 
 // 3. Stop server + broadcast
 ipcMain.handle('stop-server', async () => {
@@ -169,6 +200,7 @@ ipcMain.handle('stop-server', async () => {
   if (broadcastInterval) { clearInterval(broadcastInterval); broadcastInterval = null }
   if (broadcastSocket) { broadcastSocket.close(); broadcastSocket = null }
 })
+
 
 // 4. Start listening for peers (receiver side)
 // 4. Start listening — just flip on renderer pushes, socket already running
@@ -178,29 +210,40 @@ ipcMain.handle('start-listening', async () => {
     const str = msg.toString()
     if (!str.startsWith('ZAP:')) return
 
+
     const [, hostname] = str.split(':')
     const ip = rinfo.address
     if (isLocalIP(ip)) return
 
+
     knownPeers[ip] = hostname
     knownPeersFull[ip] = { hostname, ip, lastSeen: Date.now() }
+
 
     const now = Date.now()
     for (const key of Object.keys(knownPeersFull)) {
       if (now - knownPeersFull[key].lastSeen > 3000) delete knownPeersFull[key]
     }
 
+
     mainWindow?.webContents.send('peers-updated', Object.values(knownPeersFull))
   })
 })
+
 
 // 5. Stop pushing to renderer but keep socket alive
 ipcMain.handle('stop-listening', async () => {
   pushPeersToRenderer = false
 })
 
+
 // 6. Receive file from a peer
 ipcMain.handle('receive-file', async (_event, senderIP: string) => {
+  if (typeof senderIP !== 'string' || isIP(senderIP) !== 4) {
+    throw new Error('Enter a valid IPv4 address for the sending device.')
+  }
+
+
   let pingRes: Response
   try {
     pingRes = await fetch(`http://${senderIP}:${HTTP_PORT}/ping`)
@@ -209,6 +252,7 @@ ipcMain.handle('receive-file', async (_event, senderIP: string) => {
       cause: error
     })
   }
+
 
   if (!pingRes.ok) {
     if (pingRes.status === 404) {
@@ -219,10 +263,12 @@ ipcMain.handle('receive-file', async (_event, senderIP: string) => {
     throw new Error(`The sender returned HTTP ${pingRes.status} for /ping. Make sure the sender is running this app and sharing a file.`)
   }
 
+
   const contentType = pingRes.headers.get('content-type') ?? ''
   if (!contentType.toLowerCase().includes('application/json')) {
     throw new Error(`The sender returned ${contentType || 'an unknown content type'} instead of JSON for /ping. Make sure the sender is running this app and sharing a file.`)
   }
+
 
   let pingData: unknown
   try {
@@ -243,15 +289,18 @@ ipcMain.handle('receive-file', async (_event, senderIP: string) => {
   }
   const { fileName } = pingData
 
+
   const ext = path.extname(fileName)
   const base = path.basename(fileName, ext)
   const timestamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)
   const timestampedName = `${base}_${timestamp}${ext}`
 
+
   const { filePath: savePath, canceled } = await dialog.showSaveDialog({
     defaultPath: timestampedName
   })
   if (canceled || !savePath) return { success: false }
+
 
   let fileRes: Response
   try {
@@ -267,24 +316,31 @@ ipcMain.handle('receive-file', async (_event, senderIP: string) => {
   const buffer = Buffer.from(await fileRes.arrayBuffer())
   fs.writeFileSync(savePath, buffer)
 
+
   return { success: true, savedAt: savePath }
 })
 
+
 // ─── App lifecycle ─────────────────────────────────────────────────────────
+
 
 app.whenReady().then(() => {
   electronApp.setAppUserModelId('com.electron')
+
 
   app.on('browser-window-created', (_, window) => {
     optimizer.watchWindowShortcuts(window)
   })
 
+
   createWindow()
+
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()
   })
 })
+
 
 app.on('window-all-closed', () => {
   if (activeServer) activeServer.close()
@@ -293,3 +349,4 @@ app.on('window-all-closed', () => {
   udpSocket.close()
   if (process.platform !== 'darwin') app.quit()
 })
+
