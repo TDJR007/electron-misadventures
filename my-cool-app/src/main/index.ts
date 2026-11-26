@@ -8,7 +8,6 @@ import * as http from 'http'
 import * as os from 'os'
 import * as path from 'path'
 import * as dgram from 'dgram'
-import { isIP } from 'net'
 
 
 // ─── Constants ─────────────────────────────────────────────────────────────
@@ -33,6 +32,38 @@ function getLocalIP(): string {
     }
   }
   return '127.0.0.1'
+}
+
+
+function getBroadcastAddresses(): string[] {
+  const addresses = new Set<string>()
+
+
+  for (const networkInterfaces of Object.values(os.networkInterfaces())) {
+    for (const iface of networkInterfaces ?? []) {
+      if (iface.family !== 'IPv4' || iface.internal) continue
+
+
+      const address = iface.address.split('.').map(Number)
+      const netmask = iface.netmask.split('.').map(Number)
+      if (
+        address.length !== 4 ||
+        netmask.length !== 4 ||
+        [...address, ...netmask].some((part) => !Number.isInteger(part) || part < 0 || part > 255)
+      ) {
+        continue
+      }
+
+
+      const broadcast = address
+        .map((part, index) => (part & netmask[index]) | (255 ^ netmask[index]))
+        .join('.')
+      if (broadcast !== iface.address) addresses.add(broadcast)
+    }
+  }
+
+
+  return addresses.size > 0 ? [...addresses] : [BROADCAST_ADDR]
 }
 
 
@@ -182,10 +213,13 @@ ipcMain.handle('start-server', async (_event, filePath: string) => {
     const ip = getLocalIP()
     const hostname = getHostname()
     const message = Buffer.from(`ZAP:${hostname}:${ip}`)
+    const broadcastAddresses = getBroadcastAddresses()
 
 
     broadcastInterval = setInterval(() => {
-      broadcastSocket!.send(message, 0, message.length, UDP_PORT, BROADCAST_ADDR)
+      for (const address of broadcastAddresses) {
+        broadcastSocket!.send(message, 0, message.length, UDP_PORT, address)
+      }
     }, BROADCAST_INTERVAL)
   })
 
@@ -239,11 +273,6 @@ ipcMain.handle('stop-listening', async () => {
 
 // 6. Receive file from a peer
 ipcMain.handle('receive-file', async (_event, senderIP: string) => {
-  if (typeof senderIP !== 'string' || isIP(senderIP) !== 4) {
-    throw new Error('Enter a valid IPv4 address for the sending device.')
-  }
-
-
   let pingRes: Response
   try {
     pingRes = await fetch(`http://${senderIP}:${HTTP_PORT}/ping`)
@@ -349,4 +378,6 @@ app.on('window-all-closed', () => {
   udpSocket.close()
   if (process.platform !== 'darwin') app.quit()
 })
+
+
 
