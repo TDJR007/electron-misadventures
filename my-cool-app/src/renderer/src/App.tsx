@@ -103,13 +103,13 @@ function App(): React.JSX.Element {
       </div>
 
       {/* Main content */}
-      <div className="relative z-20 flex-1 w-full flex items-center">
+      <div className="relative z-20 flex-1 w-full flex min-w-0 overflow-hidden">
 
         {/* Send side */}
         <section
           onMouseEnter={() => setHovered('send')}
           onMouseLeave={() => setHovered(null)}
-          className="flex-1 h-full flex flex-col items-center justify-center gap-4 cursor-pointer group"
+          className="flex-1 min-w-0 h-full flex flex-col items-center justify-center gap-4 cursor-pointer group overflow-hidden px-6"
           onClick={!isSending ? handleSend : undefined}
         >
           {isSending ? (
@@ -163,14 +163,14 @@ function App(): React.JSX.Element {
         <section
           onMouseEnter={() => setHovered('receive')}
           onMouseLeave={() => setHovered(null)}
-          className="flex-1 h-full flex flex-col items-center justify-center gap-4 group"
+          className="flex-1 min-w-0 h-full flex flex-col items-center justify-center gap-4 group overflow-hidden px-6"
         >
           {isReceiving ? (
             <span className="text-violet-400 text-sm tracking-widest uppercase animate-pulse">
               Receiving...
             </span>
           ) : (
-            <div className="flex flex-col items-center gap-4 w-full px-12">
+            <div className="flex flex-col items-center gap-4 w-full min-w-0 px-12">
               <span className={`text-2xl font-light tracking-widest uppercase transition-colors duration-300
                 ${hovered === 'receive' ? 'text-violet-400 drop-shadow-[0_0_12px_rgba(167,139,250,0.5)]' : 'text-slate-400'}`}>
                 Receive
@@ -178,7 +178,7 @@ function App(): React.JSX.Element {
 
               {/* Peer list */}
               {hovered === 'receive' && (
-                <div className="w-full flex flex-col gap-2 mt-2">
+                <div className="w-full min-w-0 flex flex-col gap-2 mt-2">
                   {peers.length === 0 ? (
                     <span className="text-center text-[10px] text-slate-600 tracking-widest uppercase animate-pulse">
                       Scanning...
@@ -187,11 +187,12 @@ function App(): React.JSX.Element {
                     peers.map((peer) => (
                       <button
                         key={peer.ip}
+                        type="button"
                         onClick={() => handleReceive(peer)}
-                        className="w-full py-2 px-4 border border-violet-500/20 hover:border-violet-400/60 hover:bg-violet-500/10 transition-all duration-200 text-sm text-violet-300 font-mono tracking-wide"
+                        className="w-full min-w-0 py-2 px-4 border border-violet-500/20 hover:border-violet-400/60 hover:bg-violet-500/10 transition-all duration-200 text-sm text-violet-300 font-mono tracking-wide flex items-center justify-center gap-2 overflow-hidden"
                       >
-                        {peer.hostname}
-                        <span className="text-violet-500/40 text-[10px] ml-2">{peer.ip}</span>
+                        <span className="truncate">{peer.hostname}</span>
+                        <span className="text-violet-500/40 text-[10px] shrink-0">{peer.ip}</span>
                       </button>
                     ))
                   )}
@@ -200,21 +201,29 @@ function App(): React.JSX.Element {
 
               {receiveStatus && !isReceiving && (
                 lastSavedPath ? (
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      const res = await window.api.revealFile(lastSavedPath)
-                      if (!res.ok) {
-                        setReceiveStatus(res.error ?? 'Could not open folder.')
-                      }
-                    }}
-                    className="max-w-full truncate text-[10px] text-violet-300 hover:text-white underline underline-offset-4 tracking-widest uppercase cursor-pointer"
-                    title={lastSavedPath}
-                  >
-                    {receiveStatus} — Open folder
-                  </button>
+                  <div className="w-full min-w-0 flex flex-col items-center gap-1.5 mt-1">
+                    <span
+                      className="w-full truncate text-center text-[10px] font-mono text-slate-400"
+                      title={lastSavedPath}
+                    >
+                      {lastSavedPath.split('/').pop() ?? lastSavedPath}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const res = await window.api.revealFile(lastSavedPath)
+                        if (!res.ok) {
+                          setReceiveStatus(res.error ?? 'Could not open folder.')
+                        }
+                      }}
+                      className="px-3 py-1 border border-violet-400/40 hover:border-violet-300 hover:bg-violet-500/15 text-[10px] text-violet-200 tracking-widest uppercase cursor-pointer transition-colors"
+                      title={lastSavedPath}
+                    >
+                      Open in Nemo
+                    </button>
+                  </div>
                 ) : (
-                  <span className="text-[10px] text-white tracking-widest uppercase animate-pulse">
+                  <span className="w-full min-w-0 truncate text-center text-[10px] text-white tracking-widest uppercase animate-pulse">
                     {receiveStatus}
                   </span>
                 )
