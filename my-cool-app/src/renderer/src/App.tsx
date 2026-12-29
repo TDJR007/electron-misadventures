@@ -206,7 +206,7 @@ function App(): React.JSX.Element {
                       className="w-full truncate text-center text-[10px] font-mono text-slate-400"
                       title={lastSavedPath}
                     >
-                      {lastSavedPath.split('/').pop() ?? lastSavedPath}
+                      {lastSavedPath.split(/[/\\]/).pop() ?? lastSavedPath}
                     </span>
                     <button
                       type="button"
@@ -219,7 +219,7 @@ function App(): React.JSX.Element {
                       className="px-3 py-1 border border-violet-400/40 hover:border-violet-300 hover:bg-violet-500/15 text-[10px] text-violet-200 tracking-widest uppercase cursor-pointer transition-colors"
                       title={lastSavedPath}
                     >
-                      Open in Nemo
+                      Open folder
                     </button>
                   </div>
                 ) : (
