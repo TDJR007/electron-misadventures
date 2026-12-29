@@ -1,3 +1,5 @@
+// src/renderer/src/App.tsx
+
 
 import { useState, useEffect } from 'react'
 
@@ -9,6 +11,7 @@ function App(): React.JSX.Element {
   const [sendStatus, setSendStatus] = useState('')
   const [isReceiving, setIsReceiving] = useState(false)
   const [receiveStatus, setReceiveStatus] = useState('')
+  const [lastSavedPath, setLastSavedPath] = useState<string | null>(null)
   const [serverInfo, setServerInfo] = useState<{ ip: string; port: number; hostname: string } | null>(null)
   const [peers, setPeers] = useState<Peer[]>([])
 
@@ -51,9 +54,11 @@ function App(): React.JSX.Element {
 
     try {
       const result = await window.api.receiveFile(peer.ip)
-      if (result.success) {
+      if (result.success && result.savedAt) {
+        setLastSavedPath(result.savedAt)
         setReceiveStatus(`Saved to: ${result.savedAt}`)
       } else {
+        setLastSavedPath(null)
         setReceiveStatus('Cancelled.')
       }
     } catch (error) {
@@ -194,12 +199,25 @@ function App(): React.JSX.Element {
               )}
 
               {receiveStatus && !isReceiving && (
-                <span className="text-[10px] text-white tracking-widest uppercase animate-pulse">{receiveStatus}</span>
-              )}
-              {!hovered && !receiveStatus && (
-                <span className="text-[10px] tracking-[0.2em] uppercase text-slate-600">
-                  Hover to scan
-                </span>
+                lastSavedPath ? (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const res = await window.api.revealFile(lastSavedPath)
+                      if (!res.ok) {
+                        setReceiveStatus(res.error ?? 'Could not open folder.')
+                      }
+                    }}
+                    className="max-w-full truncate text-[10px] text-violet-300 hover:text-white underline underline-offset-4 tracking-widest uppercase cursor-pointer"
+                    title={lastSavedPath}
+                  >
+                    {receiveStatus} — Open folder
+                  </button>
+                ) : (
+                  <span className="text-[10px] text-white tracking-widest uppercase animate-pulse">
+                    {receiveStatus}
+                  </span>
+                )
               )}
             </div>
           )}

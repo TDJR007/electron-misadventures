@@ -1,3 +1,5 @@
+// src/main/index.ts
+
 import { app, shell, BrowserWindow, ipcMain, dialog } from 'electron'
 import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
@@ -347,6 +349,32 @@ ipcMain.handle('receive-file', async (_event, senderIP: string) => {
 
 
   return { success: true, savedAt: savePath }
+})
+
+// 7. Reveal received file in Explorer / Nemo / Finder
+ipcMain.handle('reveal-file', async (_event, savedPath: string) => {
+  if (typeof savedPath !== 'string' || savedPath.trim().length === 0) {
+    return { ok: false, error: 'Invalid file path.' }
+  }
+
+  const resolved = path.resolve(savedPath)
+
+  try {
+    await fs.promises.access(resolved, fs.constants.F_OK)
+  } catch {
+    return { ok: false, error: 'File no longer exists on disk.' }
+  }
+
+  try {
+    shell.showItemInFolder(resolved)
+    return { ok: true }
+  } catch {
+    const fallbackErr = await shell.openPath(path.dirname(resolved))
+    if (fallbackErr) {
+      return { ok: false, error: fallbackErr }
+    }
+    return { ok: true }
+  }
 })
 
 

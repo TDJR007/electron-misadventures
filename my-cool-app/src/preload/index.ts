@@ -1,3 +1,5 @@
+// src/preload/index.ts
+
 import { contextBridge, ipcRenderer } from 'electron'
 import { electronAPI } from '@electron-toolkit/preload'
 
@@ -11,6 +13,8 @@ const api = {
   startListening: () => ipcRenderer.invoke('start-listening'),
   stopListening: () => ipcRenderer.invoke('stop-listening'),
   receiveFile: (senderIP: string) => ipcRenderer.invoke('receive-file', senderIP),
+  revealFile: (savedPath: string) =>
+    ipcRenderer.invoke('reveal-file', savedPath) as Promise<{ ok: boolean; error?: string }>,
 
   // Main → Renderer push
   onPeersUpdated: (callback: (peers: { hostname: string; ip: string }[]) => void) => {
